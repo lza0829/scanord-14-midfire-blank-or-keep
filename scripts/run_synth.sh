@@ -6,7 +6,7 @@ mkdir -p "$OUT"
 cd "$ROOT"
 
 yosys -Q -p "
-  read_verilog -I rtl rtl/h_beam.v rtl/v_beam.v rtl/active_window.v rtl/sync_form.v rtl/mid_event.v rtl/frame_stamp.v rtl/porch_book.v rtl/front_class.v rtl/spill_guard.v rtl/origin_pick.v rtl/latch_audit.v rtl/scan_core.v
+  read_verilog -I rtl rtl/h_beam.v rtl/v_beam.v rtl/active_window.v rtl/collision_gate.v rtl/sync_form.v rtl/mid_event.v rtl/frame_stamp.v rtl/porch_book.v rtl/front_class.v rtl/spill_guard.v rtl/origin_pick.v rtl/latch_audit.v rtl/scan_core.v
   hierarchy -check -top scan_core
   proc; opt; fsm; opt; memory; opt
   check -assert

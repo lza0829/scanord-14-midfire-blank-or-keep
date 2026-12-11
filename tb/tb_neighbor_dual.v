@@ -28,6 +28,7 @@ module tb_neighbor_dual;
         .hsync(hsync_a), .vsync(vsync_a), .de(de_a),
         .pix_x(x_a), .pix_y(y_a),
         .frame_end(frame_end_a), .frame_id(fid_a), .mid_fire(mid_fire_a),
+        .collision_clear(1'b0), .collision_kill(1'b0), .collision_hit(),
         .h_back_o(hbo_a), .h_front_o(hfo_a), .v_back_o(vbo_a), .v_front_o(vfo_a)
     );
 
@@ -40,6 +41,7 @@ module tb_neighbor_dual;
         .hsync(hsync_b), .vsync(vsync_b), .de(de_b),
         .pix_x(x_b), .pix_y(y_b),
         .frame_end(frame_end_b), .frame_id(fid_b), .mid_fire(mid_fire_b),
+        .collision_clear(1'b0), .collision_kill(1'b0), .collision_hit(),
         .h_back_o(hbo_b), .h_front_o(hfo_b), .v_back_o(vbo_b), .v_front_o(vfo_b)
     );
 

@@ -21,6 +21,9 @@ module scan_core (
     output wire                 frame_end,
     output wire [7:0]           frame_id,
     output wire                 mid_fire,
+    input  wire                 collision_clear,
+    input  wire                 collision_kill,
+    output wire                 collision_hit,
     output wire [3:0]           h_back_o,
     output wire [3:0]           h_front_o,
     output wire [3:0]           v_back_o,
@@ -104,7 +107,20 @@ module scan_core (
         .pix_y      (pix_y)
     );
 
-    assign de = de_spill & ~frame_kill_unused;
+    // Same-beat collision policy gate: the clear-pulse/active-window overlap
+    // beat is either extinguished (collision_kill=1, 当拍掐灭) or delivered
+    // normally (collision_kill=0, 当拍仍有效). Legacy stimuli tie clear=0,
+    // so the final de path is byte-for-byte the old passthrough.
+    wire de_pre_gate = de_spill & ~frame_kill_unused;
+    wire collision_killed_unused;
+    collision_gate u_cg (
+        .de_raw    (de_pre_gate),
+        .clear     (collision_clear),
+        .kill_mode (collision_kill),
+        .de_out    (de),
+        .collide   (collision_hit),
+        .killed    (collision_killed_unused)
+    );
 
     mid_event u_mid (
         .clk        (clk),

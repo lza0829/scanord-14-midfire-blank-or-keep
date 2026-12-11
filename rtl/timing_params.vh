@@ -17,4 +17,9 @@
 `define X_W 5
 `define Y_W 4
 
+// 当拍重合样本的固定重合坐标（零基窗内坐标）：清场脉冲落在 pix(5,3) 这一拍。
+// 对应总线计数 h = H_SYNC_W + H_BACK_W + 5 = 12，v = V_SYNC_W + V_BACK_W + 3 = 7。
+`define COLLISION_PIX_X 5
+`define COLLISION_PIX_Y 3
+
 `endif

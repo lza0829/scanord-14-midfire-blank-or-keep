@@ -6,10 +6,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
-from harness import dual_slot, suite
+from harness import collision, dual_slot, suite
 
 app = FastAPI(title="场序", version="0.2.0")
 app.add_middleware(
@@ -105,6 +105,34 @@ def api_neighbor():
 @app.post("/api/suite")
 def api_suite():
     return ui_only(suite.run_suite())
+
+
+@app.get("/api/collision-policy")
+def api_collision_policy():
+    """当前当拍重合口径与两套样本基数（只读，不跑仿真）。"""
+    return ui_only(collision.collision_view())
+
+
+@app.post("/api/collision-policy")
+async def api_set_collision_policy(request: Request):
+    """翻转/设置当拍口径并冷启动持久化；body: {"policy": "kill"|"keep"}。"""
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    policy = (body or {}).get("policy") or (body or {}).get("mode")
+    try:
+        collision.set_policy(policy, source="api")
+    except ValueError as exc:
+        return ui_only({"title": "当拍重合口径", "summary": str(exc), "ok": False})
+    return ui_only(collision.collision_view())
+
+
+@app.post("/api/collision/run")
+def api_run_collision():
+    """按当前口径跑 RTL 当拍对拍并刷新 meta/总页账本。"""
+    collision.run_collision()
+    return ui_only(collision.collision_view())
 
 
 @app.get("/api/guide")

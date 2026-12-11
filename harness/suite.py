@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 from typing import List
 
-from harness import batch_profiles, dual_slot, synth_parse, timing_table, wave_parse
+from harness import batch_profiles, collision, dual_slot, synth_parse, timing_table, wave_parse
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNS = ROOT / "data" / "runs"
@@ -121,30 +121,61 @@ def run_porch() -> dict:
 def window_view() -> dict:
     rows = timing_table.truth_rows_hline()
     xy = wave_parse.xy_banner()
+    col = collision.collision_view()
+    card = col.get("card", {})
+    p = card.get("policy", collision.resolve_policy())
+    rows = rows + [
+        ["当拍口径", f"{card.get('label', collision.LABEL[p])}（{p}）"],
+        ["重合拍裁定", card.get("verdict", "")],
+        ["窗内重合样本基数", str(card.get("cardinality", "—"))],
+        ["消隐对照基数", str(card.get("blank_cardinality", "—"))],
+        ["脉冲次数", "1（两口径同值）"],
+    ]
+    lines = [
+        f"坐标激励：{xy}",
+        "窗外坐标必须归零，窗内横纵从零起算。",
+        f"当拍口径（{p}）：{card.get('verdict', '')}；有效窗格对重合拍的计入判定与坐标校尺同一账本。",
+        f"窗内重合样本有效集合基数={card.get('cardinality', '—')}，消隐对照基数={card.get('blank_cardinality', '—')}。",
+    ]
     return {
         "title": "有效窗格",
-        "summary": "有效窗由行肩与场肩夹出",
-        "lines": [
-            f"坐标激励：{xy}",
-            "窗外坐标必须归零，窗内横纵从零起算。",
-        ],
-        "table": {"headers": ["行向项", "拍数"], "rows": rows},
-        "ok": xy == "XY_PASS",
+        "summary": "有效窗由行肩与场肩夹出；当拍重合按当前口径裁定并入集/剔除",
+        "lines": lines,
+        "table": {"headers": ["行向项", "拍数/裁定"], "rows": rows},
+        "ok": xy == "XY_PASS" and bool(col["ok"]),
+        "collision": col,
     }
 
 
 def coords_view() -> dict:
     rows = wave_parse.scenario_rows()
+    col = collision.collision_view()
+    card = col.get("card", {})
+    p = card.get("policy", collision.resolve_policy())
+    col_ok = bool(col["ok"])
+    rows = rows + [
+        [
+            "05",
+            f"当拍重合口径·{collision.LABEL.get(p, p)}",
+            "过" if col_ok else "未过",
+        ],
+    ]
     ok = all(r[2] == "过" for r in rows)
     return {
         "title": "坐标校尺",
-        "summary": "多套激励对拍" if ok else "仍有激励未过",
+        "summary": "多套激励对拍，含当拍重合入集/剔除裁定" if ok else "仍有激励未过",
         "lines": [
-            "校尺覆盖主激励、坐标、中途清场、肩宽装载。",
+            "校尺覆盖主激励、坐标、中途清场、肩宽装载、当拍重合对拍。",
             f"最近坐标标记：{wave_parse.xy_banner()}",
+            f"当前口径 {collision.LABEL.get(p, p)}（{p}）：重合拍"
+            f"{'计入' if card.get('beat_included') else '剔除'}，"
+            f"校尺有效集合基数={card.get('cardinality', '—')}；"
+            f"消隐对照={card.get('blank_cardinality', '—')}。",
+            "校尺与有效窗格、通关总页共用 collision 账本，翻转口径后同步互换。",
         ],
         "table": {"headers": ["序号", "用例", "状态"], "rows": rows},
         "ok": ok,
+        "collision": col,
     }
 
 
@@ -233,7 +264,10 @@ def run_suite() -> dict:
     dual = dual_slot.dual_view()
     neighbor = run_neighbor()
     batch = batch_profiles.batch_view()
+    collision.run_collision()
     coords = coords_view()
+    col = collision.collision_view()
+    card = col.get("card", {})
     parts: List[str] = [
         f"行距/坐标：{'过' if sim['ok'] else '否'}",
         f"中途清场：{'过' if mid['ok'] else '否'}",
@@ -243,6 +277,7 @@ def run_suite() -> dict:
         f"邻签禁串：{'过' if neighbor['ok'] else '否'}",
         f"并跑时序：{'过' if batch['ok'] else '否'}",
         f"坐标校尺：{'过' if coords['ok'] else '否'}",
+        f"当拍口径：{'过' if col['ok'] else '否'}",
     ]
     ok = all(
         [
@@ -254,18 +289,51 @@ def run_suite() -> dict:
             neighbor["ok"],
             batch["ok"],
             coords["ok"],
+            col["ok"],
         ]
     )
-    report = "通关总页\n" + "\n".join(parts) + ("\n总评：通过" if ok else "\n总评：未通过")
+    iso_text = {1: "邻路私有册未串改", 0: "发现邻路串改", -1: "双册产物未生成"}.get(
+        card.get("neighbor_isolation", -1), "未知"
+    )
+    report = "通关总页\n" + "\n".join(parts)
+    report += (
+        "\n当拍重合口径（本次对外验收）\n"
+        f"口径裁定：{card.get('label', '')}（policy={card.get('policy', '')}）——{card.get('verdict', '')}\n"
+        f"窗内碰撞样本 {card.get('inwin_fixture', '')}：清场脉冲 {card.get('pulse_count', 1)} 次；"
+        f"重合拍 pix(5,3) {'计入有效集合' if card.get('beat_included') else '剔除出有效集合'}；"
+        f"通关总页有效集合基数={card.get('cardinality', 'NA')}（名义 128）\n"
+        f"消隐对照 {card.get('blank_fixture', '')}：脉冲落 h_wrap 前肩，"
+        f"两种口径同值，有效集合基数={card.get('blank_cardinality', 'NA')}\n"
+        f"RTL 对拍：窗内={card.get('rtl', {}).get('inwin_count', 'NA')} "
+        f"消隐={card.get('rtl', {}).get('blank_count', 'NA')}；"
+        f"RTL/校尺一致={int(bool(card.get('agreement')))}；{iso_text}\n"
+    )
+    report += "\n总评：通过" if ok else "\n总评：未通过"
     (RUNS / "conj.txt").write_text("CONJ_PASS\n" if ok else "CONJ_FAIL\n", encoding="utf-8")
+    (RUNS / "suite_report.txt").write_text(report + "\n", encoding="utf-8")
+    gate_rows = [[a.split("：", 1)[0], a.split("：", 1)[1]] for a in parts]
+    gate_rows += [
+        ["当拍口径", f"{card.get('label', '')}（{card.get('policy', '')}）"],
+        ["窗内重合有效基数", str(card.get("cardinality", "—"))],
+        ["消隐对照有效基数", str(card.get("blank_cardinality", "—"))],
+        ["重合拍计入集合", "是" if card.get("beat_included") else "否"],
+        ["清场脉冲次数", "1（口径翻转不变，统计同一套）"],
+        ["有效窗格/校尺/总页一致", "是" if card.get("agreement") else "否"],
+        ["邻路扫描隔离", iso_text],
+    ]
     return {
         "title": "通关总页",
         "summary": "全部通过" if ok else "未全部通过",
-        "lines": parts,
+        "lines": parts
+        + [
+            f"当拍基数：窗内 {card.get('cardinality', '—')} / 消隐 {card.get('blank_cardinality', '—')}"
+            f"（{card.get('label', '')}，翻转口径后同步互换）"
+        ],
         "report": report,
         "table": {
             "headers": ["门禁", "结果"],
-            "rows": [[a.split("：")[0], a.split("：")[1]] for a in parts],
+            "rows": gate_rows,
         },
+        "collision": col,
         "ok": ok,
     }

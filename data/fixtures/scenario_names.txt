@@ -20,3 +20,5 @@ coord_zero_blank
 frame_end_stamp
 slot_a_baseline
 slot_b_neighbor
+midrst_collision_inwin
+midrst_collision_blank

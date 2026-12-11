@@ -1,0 +1,4 @@
+# 当拍重合口径（collision same-beat policy）
+# kill=当拍掐灭（重合拍不计入有效集合，基数=127）
+# keep=当拍仍有效（重合拍计入有效集合，基数=128）
+policy=keep

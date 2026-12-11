@@ -1,0 +1,3 @@
+分叉维：清场脉冲与有效窗重合的当拍——掐灭(kill)还是仍有效(keep)
+不变项：重合脉冲次数恒为一次；消隐区对照样本两口径有效集合必须同值(128)；坐标校尺、有效窗格、通关总页基数与脉冲统计必须同一口径；邻路双册扫描数据不得串改；合取仍要仿真过且综合无锁存
+切换：python3 -m harness.collision flip | set kill | set keep；冷启动后由 data/runs/collision_policy.json 持久沿用

@@ -23,6 +23,7 @@ const NAV = [
   ["/synth", "综合净室"],
   ["/dual", "双册对读"],
   ["/neighbor", "邻签禁串"],
+  ["/collision", "当拍口径"],
   ["/suite", "通关总页"],
   ["/guide", "使用须知"],
 ];
@@ -155,6 +156,102 @@ function Shell({ children }) {
   );
 }
 
+function CollisionPage() {
+  const [data, setData] = useState(null);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState("");
+
+  const load = useCallback(async () => {
+    setErr("");
+    try {
+      setData(await api("/api/collision-policy"));
+    } catch (e) {
+      setErr(String(e.message || e));
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const choose = async (policy) => {
+    setBusy(policy);
+    setErr("");
+    try {
+      // 先持久化翻转（冷启动沿用），再按新口径跑 RTL 对拍刷新实测证据；
+      // 两步都完成后返回的视图在裁定与硬件计数上同口径同步。
+      const saved = await api("/api/collision-policy", {
+        method: "POST",
+        body: JSON.stringify({ policy }),
+      });
+      if (saved?.ok === false) {
+        setData(saved);
+        throw new Error(saved.summary || "口径设置被拒绝");
+      }
+      setData(await api("/api/collision/run", { method: "POST", body: "{}" }));
+    } catch (e) {
+      try {
+        setData(await api("/api/collision-policy"));
+      } catch {
+        /* 保留原页面数据 */
+      }
+      setErr(String(e.message || e));
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const runProbe = async () => {
+    setBusy("run");
+    setErr("");
+    try {
+      setData(await api("/api/collision/run", { method: "POST", body: "{}" }));
+    } catch (e) {
+      setErr(String(e.message || e));
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const current = (() => {
+    const m = /policy=(kill|keep)/.exec((data?.lines || []).join("\n"));
+    return m ? m[1] : "";
+  })();
+
+  return (
+    <Panel
+      title="当拍重合口径"
+      data={data}
+      err={err}
+      busy={busy !== ""}
+      onRefresh={load}
+      extra={
+        <span className="seg">
+          <button
+            type="button"
+            className={current === "kill" ? "seg-btn active" : "seg-btn"}
+            disabled={busy !== ""}
+            onClick={() => choose("kill")}
+          >
+            当拍掐灭 · 基数 127
+          </button>
+          <button
+            type="button"
+            className={current === "keep" ? "seg-btn active" : "seg-btn"}
+            disabled={busy !== ""}
+            onClick={() => choose("keep")}
+          >
+            当拍仍有效 · 基数 128
+          </button>
+          <button type="button" disabled={busy !== ""} onClick={runProbe}>
+            {busy === "run" ? "对拍中…" : "跑当拍对拍"}
+          </button>
+        </span>
+      }
+    />
+  );
+}
+
 export default function App() {
   return (
     <Shell>
@@ -169,6 +266,7 @@ export default function App() {
         <Route path="/synth" element={<Page title="综合净室" path="/api/synth" method="POST" runLabel="跑综合" />} />
         <Route path="/dual" element={<Page title="双册对读" path="/api/dual" />} />
         <Route path="/neighbor" element={<Page title="邻签禁串" path="/api/neighbor" method="POST" runLabel="跑邻签" />} />
+        <Route path="/collision" element={<CollisionPage />} />
         <Route path="/suite" element={<Page title="通关总页" path="/api/suite" method="POST" runLabel="跑通关" />} />
         <Route path="/guide" element={<Page title="使用须知" path="/api/guide" />} />
       </Routes>
